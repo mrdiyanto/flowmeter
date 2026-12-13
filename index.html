@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#172554">
+<meta name="description" content="Daftar kerja pribadi yang bisa digunakan offline.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Urut Kerjaan</title>
+<style>
+:root{color-scheme:light;--ink:#172033;--muted:#667085;--line:#e5e7eb;--blue:#1d4ed8;--bg:#f4f6fb;--green:#15803d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:#172554;color:white;padding:22px 18px 25px}header .wrap,main{max-width:760px;margin:auto}
+h1{font-size:25px;margin:0 0 5px}header p{margin:0;color:#dbeafe;font-size:14px}
+main{padding:18px 14px 40px}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px #1018280a}
+label{display:block;font-size:13px;font-weight:650;margin:0 0 6px;color:#344054}
+input,select,textarea{width:100%;font:inherit;padding:11px 12px;border:1px solid #d0d5dd;border-radius:10px;background:white;color:var(--ink)}
+textarea{resize:vertical;min-height:64px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+button{border:0;border-radius:10px;padding:11px 14px;font:600 14px system-ui;cursor:pointer}
+.primary{background:var(--blue);color:white;width:100%;margin-top:12px}.secondary{background:#eef2ff;color:#1e40af}.ghost{background:#f2f4f7;color:#344054}.danger{background:#fff1f2;color:#be123c}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.toolbar select{width:auto;min-width:145px;padding:9px}
+.stats{font-size:13px;color:var(--muted);margin:12px 0 0}
+.task{border:1px solid var(--line);border-radius:13px;padding:13px;margin-top:10px;background:white}
+.task-top{display:flex;gap:10px;align-items:flex-start}
+.task input[type=checkbox]{width:20px;height:20px;margin:2px 0 0;accent-color:var(--green);flex:none}
+.task-main{min-width:0;flex:1}
+.task-title{font-weight:700;overflow-wrap:anywhere}
+.task.done .task-title{text-decoration:line-through;color:#98a2b3}
+.meta{display:flex;gap:7px;flex-wrap:wrap;margin-top:7px;font-size:12px;color:var(--muted)}
+.tag{padding:3px 8px;border-radius:99px;background:#f2f4f7}
+.p-high{background:#fee4e2;color:#b42318}.p-medium{background:#fff4cc;color:#854d0e}.p-low{background:#dcfae6;color:#166534}
+.task-actions{display:flex;gap:6px;margin-top:11px;justify-content:flex-end}
+.task-actions button{padding:7px 10px;font-size:12px}
+.empty{text-align:center;padding:28px 10px;color:var(--muted)}
+.install{display:none;margin-top:12px;width:100%;background:#dbeafe;color:#1e40af}
+.note{font-size:12px;line-height:1.5;color:var(--muted);margin-top:12px}
+@media(max-width:420px){.grid{grid-template-columns:1fr}.toolbar{align-items:stretch}.toolbar select{flex:1}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Urut Kerjaan</h1><p>Atur prioritas, catat tenggat, dan selesaikan satu per satu.</p></div></header>
+<main>
+<section class="panel">
+  <form id="taskForm">
+    <label for="title">Nama pekerjaan</label>
+    <input id="title" maxlength="120" placeholder="Contoh: Follow up customer..." required>
+    <div class="grid">
+      <div><label for="priority">Prioritas</label><select id="priority"><option value="high">Tinggi</option><option value="medium" selected>Normal</option><option value="low">Rendah</option></select></div>
+      <div><label for="due">Tenggat (opsional)</label><input id="due" type="date"></div>
+    </div>
+    <div style="margin-top:10px"><label for="notes">Catatan (opsional)</label><textarea id="notes" maxlength="500" placeholder="Detail, lokasi, atau hal yang perlu disiapkan..."></textarea></div>
+    <button class="primary" type="submit">＋ Tambahkan pekerjaan</button>
+  </form>
+  <button id="installBtn" class="install">Tambahkan ke layar utama</button>
+  <div class="note">Data tersimpan di perangkat ini. Setelah halaman pertama berhasil dibuka, aplikasi dapat digunakan tanpa internet.</div>
+</section>
+<section class="panel">
+  <div class="toolbar">
+    <strong>Daftar pekerjaan</strong>
+    <select id="filter" aria-label="Filter pekerjaan"><option value="active">Belum selesai</option><option value="all">Semua pekerjaan</option><option value="done">Selesai</option></select>
+    <select id="sort" aria-label="Urutkan pekerjaan"><option value="priority">Prioritas</option><option value="due">Tenggat terdekat</option><option value="newest">Terbaru</option><option value="manual">Urutan manual</option></select>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div id="tasks"></div>
+  <div class="toolbar" style="margin-top:14px">
+    <button class="ghost" id="exportBtn">Ekspor cadangan</button>
+    <button class="ghost" id="importBtn">Impor cadangan</button>
+    <input id="importFile" type="file" accept="application/json" hidden>
+  </div>
+</section>
+</main>
+<script>
+const KEY='urut-kerjaan-v1';
+let tasks=[];
+try{tasks=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(tasks))tasks=[]}catch{tasks=[]}
+const $=id=>document.getElementById(id);
+const save=()=>localStorage.setItem(KEY,JSON.stringify(tasks));
+const rank={high:0,medium:1,low:2};
+const fmt=d=>d?new Date(d+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):'Tanpa tenggat';
+function render(){
+ const filter=$('filter').value, sort=$('sort').value;
+ let list=tasks.filter(t=>filter==='all'||(filter==='done'?t.done:!t.done));
+ if(sort==='priority')list.sort((a,b)=>(a.done-b.done)||rank[a.priority]-rank[b.priority]||(a.due||'9999').localeCompare(b.due||'9999'));
+ if(sort==='due')list.sort((a,b)=>(a.done-b.done)||(a.due||'9999').localeCompare(b.due||'9999'));
+ if(sort==='newest')list.sort((a,b)=>b.created-a.created);
+ if(sort==='manual')list.sort((a,b)=>a.order-b.order);
+ $('stats').textContent=`${tasks.filter(t=>!t.done).length} belum selesai · ${tasks.filter(t=>t.done).length} selesai`;
+ const root=$('tasks');root.innerHTML='';
+ if(!list.length){root.innerHTML='<div class="empty">Belum ada pekerjaan di bagian ini.</div>';return}
+ list.forEach(t=>{
+  const el=document.createElement('article');el.className='task'+(t.done?' done':'');
+  const top=document.createElement('div');top.className='task-top';
+  const cb=document.createElement('input');cb.type='checkbox';cb.checked=!!t.done;cb.setAttribute('aria-label','Tandai selesai');cb.addEventListener('change',()=>{t.done=cb.checked;save();render()});
+  const body=document.createElement('div');body.className='task-main';
+  const title=document.createElement('div');title.className='task-title';title.textContent=t.title;
+  const meta=document.createElement('div');meta.className='meta';
+  const p=document.createElement('span');p.className='tag '+(t.priority==='high'?'p-high':t.priority==='low'?'p-low':'p-medium');p.textContent='Prioritas '+({high:'tinggi',medium:'normal',low:'rendah'}[t.priority]||'normal');
+  const d=document.createElement('span');d.className='tag';d.textContent=fmt(t.due);
+  meta.append(p,d);body.append(title,meta);
+  if(t.notes){const n=document.createElement('p');n.style.cssText='font-size:13px;color:#667085;white-space:pre-wrap;margin:8px 0 0';n.textContent=t.notes;body.append(n)}
+  top.append(cb,body);el.append(top);
+  const actions=document.createElement('div');actions.className='task-actions';
+  const up=document.createElement('button');up.className='ghost';up.textContent='↑';up.title='Naikkan urutan';up.onclick=()=>move(t.id,-1);
+  const down=document.createElement('button');down.className='ghost';down.textContent='↓';down.title='Turunkan urutan';down.onclick=()=>move(t.id,1);
+  const edit=document.createElement('button');edit.className='secondary';edit.textContent='Edit';edit.onclick=()=>editTask(t.id);
+  const del=document.createElement('button');del.className='danger';del.textContent='Hapus';del.onclick=()=>{if(confirm('Hapus pekerjaan ini?')){tasks=tasks.filter(x=>x.id!==t.id);save();render()}};
+  actions.append(up,down,edit,del);el.append(actions);root.append(el);
+ });
+}
+function move(id,dir){const sorted=[...tasks].sort((a,b)=>a.order-b.order);const i=sorted.findIndex(t=>t.id===id),j=i+dir;if(j<0||j>=sorted.length)return;[sorted[i].order,sorted[j].order]=[sorted[j].order,sorted[i].order];tasks=sorted;save();$('sort').value='manual';render()}
+function editTask(id){const t=tasks.find(x=>x.id===id);if(!t)return;const title=prompt('Ubah nama pekerjaan:',t.title);if(title===null)return;if(!title.trim()){alert('Nama pekerjaan tidak boleh kosong.');return}const notes=prompt('Ubah catatan (kosongkan jika tidak perlu):',t.notes||'');if(notes===null)return;t.title=title.trim();t.notes=notes.trim();const due=prompt('Tenggat YYYY-MM-DD (kosongkan jika tidak ada):',t.due||'');if(due===null)return;t.due=due.trim();save();render()}
+$('taskForm').addEventListener('submit',e=>{e.preventDefault();const title=$('title').value.trim();if(!title)return;tasks.push({id:Date.now()+Math.random(),title,priority:$('priority').value,due:$('due').value,notes:$('notes').value.trim(),done:false,created:Date.now(),order:tasks.length?Math.max(...tasks.map(t=>t.order))+1:0});save();e.target.reset();$('priority').value='medium';render();$('title').focus()});
+$('filter').onchange=render;$('sort').onchange=render;
+$('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(tasks,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='cadangan-urut-kerjaan.json';a.click();URL.revokeObjectURL(a.href)};
+$('importBtn').onclick=()=>$('importFile').click();
+$('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!Array.isArray(data))throw Error();if(confirm('Ganti daftar saat ini dengan data cadangan?')){tasks=data;save();render()}}catch{alert('File cadangan tidak valid.')}e.target.value=''};
+let installPrompt;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('installBtn').style.display='block'});
+$('installBtn').onclick=async()=>{if(!installPrompt){alert('Di Chrome Android: tekan menu ⋮ lalu pilih “Tambahkan ke layar utama” atau “Instal aplikasi”.');return}installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$('installBtn').style.display='none'};
+if('serviceWorker' in navigator && location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}))}
+render();
+</script>
+</body></html>
